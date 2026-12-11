@@ -432,7 +432,7 @@ flowchart LR
 |---|---|
 | pytest | **28 passed**, 0 failed ([`pytest.txt`](ci-report/pytest.txt)) |
 | Bandit (1 674 рядки коду) | HIGH 0, MEDIUM 0, LOW 2 — **поріг пройдено** ([`bandit.txt`](ci-report/bandit.txt)) |
-| pip-audit (22 пакети з транзитивними) | **No known vulnerabilities found** ([`pip-audit.txt`](ci-report/pip-audit.txt)) |
+| pip-audit (23 пакети з транзитивними) | **No known vulnerabilities found** ([`pip-audit.txt`](ci-report/pip-audit.txt)) |
 | security_checks.py (8 перевірок) | знахідок 0 ([`security_checks.txt`](ci-report/security_checks.txt)) |
 
 Дві знахідки Bandit рівня LOW (`B105 hardcoded_password_string`, `client/client.py:32–33`) — хибнопозитивні: це словник текстових повідомлень для користувача з ключами `token_expired` / `token_revoked`, а не паролі. Їх залишено видимими у звіті, а не придушено через `# nosec`.
