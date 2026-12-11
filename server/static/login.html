@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Secure Net App — вхід</title>
+<link rel="stylesheet" href="/static/login.css">
+</head>
+<body>
+<main class="card">
+  <h1>Вхід</h1>
+  <p class="sub">Secure Net App · TLS · JWT · TOTP</p>
+  <form id="login" autocomplete="on">
+    <label>Логін <input id="username" name="username" autocomplete="username" required></label>
+    <label>Пароль <input id="password" name="password" type="password" autocomplete="current-password" required></label>
+    <div id="otp-block" hidden>
+      <label>Код з автентифікатора (TOTP) або код відновлення
+        <input id="otp" name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="13">
+      </label>
+      <p class="hint">Для облікового запису ввімкнена двофакторна автентифікація.</p>
+    </div>
+    <button type="submit">Увійти</button>
+  </form>
+  <pre id="out" aria-live="polite"></pre>
+</main>
+<script src="/static/login.js"></script>
+</body>
+</html>
