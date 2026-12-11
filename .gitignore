@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+# секрети та дані стенду не потрапляють у репозиторій
+server/certs/
+server/data/
+server/logs/
+.env
+/security-checks.json
+/bandit-report.json
+/pip-audit-report.json
+/junit.xml
+/ca-docker.crt

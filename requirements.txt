@@ -1,0 +1,7 @@
+fastapi==0.167.0
+uvicorn==0.54.0
+bcrypt==5.1.0
+PyJWT==2.15.0
+pyotp==2.12.5
+qrcode==8.2
+requests==2.34.2
