@@ -1,0 +1,68 @@
+# Крок 3. TLS: власний CA, перевірка сертифіката на клієнті
+
+## 3.1 Параметри серверного сертифіката
+subject=C = UA, O = SecureNetLab, CN = secure-server
+issuer=C = UA, O = SecureNetLab, CN = SecureNetLab Root CA
+notBefore=Dec 11 14:01:49 2026 GMT
+notAfter=Mar 15 14:01:49 2029 GMT
+X509v3 Basic Constraints: critical
+    CA:FALSE
+X509v3 Key Usage: critical
+    Digital Signature
+X509v3 Extended Key Usage: 
+    TLS Web Server Authentication
+X509v3 Subject Alternative Name: 
+    DNS:localhost, DNS:secure-server, IP Address:127.0.0.1, IP Address:10.10.0.10, IP Address:172.28.0.10
+Ключ сервера: ASN1 OID: prime256v1 (ECDSA); підпис CA: sha256WithRSAEncryption (RSA-4096)
+$ openssl verify -CAfile ca.crt server.crt
+server/certs/server.crt: OK
+
+## 3.2 Встановлення з'єднання (openssl s_client з вузла cli)
+$ openssl s_client -connect 10.10.0.10:8443 -CAfile ca.crt -verify_ip 10.10.0.10 -brief
+CONNECTION ESTABLISHED
+Protocol version: TLSv1.3
+Ciphersuite: TLS_AES_256_GCM_SHA384
+Peer certificate: C = UA, O = SecureNetLab, CN = secure-server
+Hash used: SHA256
+Signature type: ECDSA
+Verification: OK
+Server Temp Key: X25519, 253 bits
+
+## 3.3 Клієнт застосунку: перевірка ланцюжка та SAN
+$ python client/client.py --server https://10.10.0.10:8443 --ca server/certs/ca.crt tls-info
+  verified     True
+  version      TLSv1.3
+  cipher       TLS_AES_256_GCM_SHA384
+  subject      secure-server
+  issuer       SecureNetLab Root CA
+  san          ['DNS:localhost', 'DNS:secure-server', 'IP Address:127.0.0.1', 'IP Address:10.10.0.10', 'IP Address:172.28.0.10']
+  valid_until  Mar 15 14:01:49 2029 GMT
+
+$ python -m netproto.tcp_client --host 10.10.0.10 --tls --ca server/certs/ca.crt echo 'SECRET-card-4111-tls'
+TLS: {"version": "TLSv1.3", "cipher": "TLS_AES_256_GCM_SHA384", "subject": {"countryName": "UA", "organizationName": "SecureNetLab", "commonName": "secure-server"}, "issuer": {"countryName": "UA", "organizationName": "SecureNetLab", "commonName": "SecureNetLab Root CA"}, "san": ["DNS:localhost", "DNS:secure-server", "IP Address:127.0.0.1", "IP Address:10.10.0.10", "IP Address:172.28.0.10"], "not_after": "Mar 15 14:01:49 2029 GMT"}
+timing: {'tcp_ms': 1.098, 'tls_handshake_ms': 1.651}
+{'ok': True, 'echo': 'SECRET-card-4111-tls'}
+
+## 3.4 Негативні тести перевірки справжності
+a) Без довіреного CA (системне сховище не знає нашого CA):
+verified: False -> unable to get local issuer certificate
+b) Невідповідність імені (клієнт очікує bank.example.com):
+TLS VERIFY FAILED: Hostname mismatch, certificate is not valid for 'bank.example.com'. (CERTIFICATE_VERIFY_FAILED)
+c) Підмінений сервер із самопідписаним сертифікатом (імітація MITM на :9444):
+TLS VERIFY FAILED: self-signed certificate (CERTIFICATE_VERIFY_FAILED)
+d) Застарілі протоколи і шифри без PFS (клієнт навмисно дозволяє їх через SECLEVEL=0):
+  -tls1                                          -> рукостискання відхилено сервером (Cipher is NONE)
+  -tls1_1                                        -> рукостискання відхилено сервером (Cipher is NONE)
+  -tls1_2 -cipher AES128-SHA@SECLEVEL=0          -> рукостискання відхилено сервером (Cipher is NONE)
+  -tls1_2 -cipher AES256-GCM-SHA384@SECLEVEL=0   -> рукостискання відхилено сервером (Cipher is NONE)
+  -tls1_2 -cipher ECDHE-ECDSA-AES128-GCM-SHA256  -> Cipher is ECDHE-ECDSA-AES128-GCM-SHA256
+
+## 3.5 Перехоплення TLS-трафіку: вміст зашифровано
+Захоплено пакетів: 31
+Входжень 'SECRET' у дампі: 0
+Входжень 'password' у дампі: 0
+Фрагмент корисного навантаження (TLS Application Data, 0x17 0x03 0x03):
+	0x0920:  2679 728c 7788 b4ac 662a ea50 1703 0300  &yr.w...f*.P....
+	0x0930:  5fb1 d65d 6fa8 c601 495d 45f7 e340 ad36  _..]o...I]E..@.6
+	0x0940:  3ee2 558d aa7d 233d 4fc8 dfdf 5dcc 0807  >.U..}#=O...]...
+	0x0950:  2384 ede7 b081 85ca ac83 8837 23bc fe1f  #..........7#...

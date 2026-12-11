@@ -1,0 +1,40 @@
+# Крок 5. JWT: структура, строк дії, перевірка обходу контролю доступу
+
+## 5.1 Вміст access-токена (декодовано без перевірки підпису, лише для звіту)
+header : {'alg': 'HS256', 'typ': 'JWT'}
+payload: {"iss": "secure-net-app", "aud": "secure-net-client", "sub": "admin", "role": "admin", "type": "access", "amr": ["pwd"], "jti": "de32d8188c2b4302903dae29f087fabb", "iat": 1796998093, "nbf": 1796998093, "exp": 1796998993}
+refresh: {"iss": "secure-net-app", "aud": "secure-net-client", "sub": "admin", "type": "refresh", "fam": "b6fdb55cd8f8497ca0b3b211565d365c", "jti": "049d312fe82942e6839db7af33d26fe7", "iat": 1796998093, "exp": 1797602893}
+TTL access = 900 с; TTL refresh = 7 діб
+
+## 5.2 Матриця перевірок (python infra/lab_checks.py, вузол cli)
+Сценарій                                       Очік.  Факт  detail                 Результат
+Валідний access-токен -> /auth/me              200    200                          PASS
+Без токена -> /auth/me                         401    401   missing_token          PASS
+Сміття замість токена                          401    401   malformed_token        PASS
+Змінено role=admin у payload (підпис старий)   401    401   bad_signature          PASS
+alg=none, sub=admin                            401    401   bad_alg:none           PASS
+Підпис іншим ключем (sub=admin)                401    401   bad_signature          PASS
+Refresh-токен замість access                   401    401   wrong_token_type       PASS
+Прострочений токен (exp у минулому)            401    401   token_expired          PASS
+Роль user -> /admin/users (RBAC)               403    403   forbidden              PASS
+Роль user -> /admin/logs (RBAC)                403    403   forbidden              PASS
+Оновлення пари токенів (refresh)               200    200                          PASS
+Повторне використання старого refresh (reuse)  401    401   refresh_reused         PASS
+Новий refresh після reuse (сесію відкликано)   401    401   refresh_reused         PASS
+Access-токен після logout                      401    401   token_revoked          PASS
+
+Усього: 14, PASS: 14
+
+## 5.3 Події безпеки, зафіксовані сервером під час перевірок
+2026-12-11T14:08:20.601Z  WARNING auth.token.missing       ip=10.10.0.21   user=-        {"path": "/auth/me"}
+2026-12-11T14:08:20.603Z  WARNING auth.token.invalid       ip=10.10.0.21   user=-        {"reason": "malformed_token", "path": "/auth/me", "suspicious": true}
+2026-12-11T14:08:20.605Z  WARNING auth.token.invalid       ip=10.10.0.21   user=-        {"reason": "bad_signature", "path": "/admin/users", "suspicious": true}
+2026-12-11T14:08:20.607Z  WARNING auth.token.invalid       ip=10.10.0.21   user=-        {"reason": "bad_alg:none", "path": "/admin/users", "suspicious": true}
+2026-12-11T14:08:20.608Z  WARNING auth.token.invalid       ip=10.10.0.21   user=-        {"reason": "bad_signature", "path": "/admin/users", "suspicious": true}
+2026-12-11T14:08:20.610Z  WARNING auth.token.invalid       ip=10.10.0.21   user=-        {"reason": "wrong_token_type", "path": "/auth/me", "suspicious": true}
+2026-12-11T14:08:20.614Z  WARNING auth.token.expired       ip=10.10.0.21   user=-        {"reason": "token_expired", "path": "/auth/me"}
+2026-12-11T14:08:20.873Z  WARNING auth.token.revoked       ip=10.10.0.21   user=bob      {"path": "/auth/me", "suspicious": true}
+2026-12-11T14:08:20.625Z  ERROR   security.refresh.reuse   ip=10.10.0.21   user=bob      {"family": "79df0244c7d84e57890c1ef4c0bf46eb", "suspicious": true}
+2026-12-11T14:08:20.628Z  ERROR   security.refresh.reuse   ip=10.10.0.21   user=bob      {"family": "79df0244c7d84e57890c1ef4c0bf46eb", "suspicious": true}
+2026-12-11T14:08:20.617Z  WARNING access.denied            ip=10.10.0.21   user=bob      {"role": "user", "path": "/admin/users", "suspicious": true}
+2026-12-11T14:08:20.619Z  WARNING access.denied            ip=10.10.0.21   user=bob      {"role": "user", "path": "/admin/logs", "suspicious": true}

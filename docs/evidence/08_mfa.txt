@@ -1,0 +1,108 @@
+# Крок 8. Багатофакторна автентифікація (TOTP, RFC 6238)
+
+## 8.1 Підключення MFA для alice (вхід паролем -> setup -> confirm)
+OK: вхід виконано (лише пароль), access_token діє 900 с
+$ mfa-setup --qr docs/img/mfa_qr_alice.png
+Секрет TOTP: LMTL2CDWFFFEJKAN54LKZJKZWCSSPSW5
+URI для автентифікатора: otpauth://totp/SecureNetApp:alice?secret=LMTL2CDWFFFEJKAN54LKZJKZWCSSPSW5&issuer=SecureNetApp
+QR-код збережено: docs/img/mfa_qr_alice.png
+Далі: mfa-confirm --otp <код із застосунку>
+$ mfa-confirm --otp 000000   (невірний код)
+400 {
+  "detail": "invalid_otp"
+}
+  -> невірний або повторно використаний OTP
+$ mfa-confirm --otp 298908   (код із застосунку-автентифікатора)
+200 {
+  "mfa_enabled": true,
+  "recovery_codes": [
+    "dc1444-e59572",
+    "7bc47c-35dfff",
+    "c89d1f-cc9a00",
+    "ac40fa-8fee37",
+    "24bf9f-a00095",
+    "ad742c-7c441d",
+    "ca89fa-addc31",
+    "ccd1c5-834e6d"
+  ],
+  "note": "Збережіть коди відновлення. Увійдіть повторно з OTP."
+}
+
+## 8.2 Вхід після ввімкнення MFA: клієнт запитує другий фактор
+$ login --user alice   (на запит OTP введено 379617)
+Для облікового запису ввімкнено MFA.
+Введіть код з автентифікатора (або код відновлення): OK: вхід виконано (пароль + OTP), access_token діє 900 с
+$ me
+200 {
+  "username": "alice",
+  "role": "user",
+  "amr": [
+    "pwd",
+    "otp"
+  ],
+  "mfa_enabled": true,
+  "exp": 1796999040,
+  "expires_in": 900
+}
+$ login --user alice --otp 379617   (повторне використання того самого коду — replay)
+401 {
+  "detail": "invalid_otp"
+}
+  -> невірний або повторно використаний OTP
+$ login --user alice --otp 123456   (вгаданий код)
+401 {
+  "detail": "invalid_otp"
+}
+  -> невірний або повторно використаний OTP
+$ login --user alice --otp dc1444-e59572   (код відновлення, 1-ше використання)
+OK: вхід виконано (пароль + OTP), access_token діє 900 с
+$ login --user alice --otp dc1444-e59572   (той самий код відновлення, 2-ге використання)
+401 {
+  "detail": "invalid_otp"
+}
+  -> невірний або повторно використаний OTP
+
+## 8.3 Адміністратор: доступ до /admin/* лише після входу з MFA
+OK: вхід виконано (лише пароль), access_token діє 900 с
+mfa-setup: секрет отримано
+200 {
+  "mfa_enabled": true,
+$ login --user admin --otp 476925
+OK: вхід виконано (пароль + OTP), access_token діє 900 с
+$ admin-users
+200 {
+  "users": [
+    {
+      "username": "admin",
+      "role": "admin",
+      "mfa": 1,
+      "failed_count": 0,
+      "locked_until": 0,
+      "created_at": 1796997936
+    },
+    {
+      "username": "alice",
+      "role": "user",
+      "mfa": 1,
+      "failed_count": 1,
+      "locked_until": 0,
+      "created_at": 1796997935
+    },
+    {
+      "username": "bob",
+      "role": "user",
+      "mfa": 0,
+      "failed_count": 0,
+      "locked_until": 0,
+      "created_at": 1796997936
+    },
+    {
+      "username": "carol",
+      "role": "user",
+      "mfa": 0,
+      "failed_count": 0,
+      "locked_until": 0,
+      "created_at": 1796998090
+    }
+  ]
+}

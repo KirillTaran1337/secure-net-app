@@ -1,0 +1,38 @@
+{
+  "HTTP/new/64": {
+    "p50_ms": 1.74,
+    "p95_ms": 2.33,
+    "mean_ms": 1.77,
+    "rps": 565.2
+  },
+  "HTTPS/new/64": {
+    "p50_ms": 3.66,
+    "p95_ms": 4.76,
+    "mean_ms": 3.81,
+    "rps": 262.3
+  },
+  "HTTP/keepalive/64": {
+    "p50_ms": 1.6,
+    "p95_ms": 2.27,
+    "mean_ms": 1.69,
+    "rps": 591.6
+  },
+  "HTTPS/keepalive/64": {
+    "p50_ms": 1.81,
+    "p95_ms": 2.4,
+    "mean_ms": 1.91,
+    "rps": 523.6
+  },
+  "HTTP/keepalive/4000": {
+    "p50_ms": 1.66,
+    "p95_ms": 2.39,
+    "mean_ms": 1.73,
+    "rps": 576.7
+  },
+  "HTTPS/keepalive/4000": {
+    "p50_ms": 1.62,
+    "p95_ms": 2.4,
+    "mean_ms": 1.73,
+    "rps": 579.1
+  }
+}

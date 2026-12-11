@@ -1,0 +1,41 @@
+# Крок 7. Захист від перебору паролів і флуду
+
+## 7.1 БЕЗ захисту (RATE_LIMIT_ENABLED=0, LOCKOUT_THRESHOLD=0): перебір пароля bob з вузла att1
+HTTPS перезапущено
+$ attack.py brute --user bob --append <реальний пароль доданий у кінець словника з 49 поширених паролів> --quiet
+{"user": "bob", "attempts": 50, "status": {"401": 49, "200": 1}, "found": "Sunflower#42x", "elapsed_s": 11.97}
+
+## 7.2 З захистом (налаштування за замовчуванням: 5 спроб/хв на IP+логін, 20/хв на IP, блокування після 10 невдач на 5 хв)
+HTTPS перезапущено
+$ [att1] attack.py brute --user bob   (перші 8 спроб)
+  1 '123456'         -> 401 invalid_credentials
+  2 'password'       -> 401 invalid_credentials
+  3 '12345678'       -> 401 invalid_credentials
+  4 'qwerty'         -> 401 invalid_credentials
+  5 '123456789'      -> 401 invalid_credentials
+  6 '12345'          -> 429 too_many_attempts
+  7 '1234'           -> 429 too_many_attempts
+  8 '111111'         -> 429 too_many_attempts
+{"user": "bob", "attempts": 8, "status": {"401": 5, "429": 3}, "found": null, "elapsed_s": 1.23}
+
+Розподілена атака: другий вузол att2 продовжує перебір того самого логіна
+  1 '123456'         -> 401 invalid_credentials
+  2 'password'       -> 401 invalid_credentials
+  3 '12345678'       -> 401 invalid_credentials
+  4 'qwerty'         -> 401 invalid_credentials
+  5 '123456789'      -> 401 invalid_credentials
+  6 '12345'          -> 429 too_many_attempts
+  7 '1234'           -> 429 too_many_attempts
+  8 '111111'         -> 429 too_many_attempts
+{"user": "bob", "attempts": 8, "status": {"401": 5, "429": 3}, "found": null, "elapsed_s": 1.21}
+
+Легітимний користувач (cli) з правильним паролем після атаки:
+423 {
+  "detail": "account_locked"
+}
+  -> обліковий запис тимчасово заблоковано
+
+Адміністратор (вхід з MFA) розблоковує обліковий запис:
+OK: вхід виконано (пароль + OTP), access_token діє 900 с
+200 {'username': 'bob', 'unlocked': True}
+OK: вхід виконано (лише пароль), access_token діє 900 с

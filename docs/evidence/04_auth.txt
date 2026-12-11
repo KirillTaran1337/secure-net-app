@@ -1,0 +1,87 @@
+# Крок 4. Облікові записи, bcrypt, розмежування прав (клієнт cli 10.10.0.21)
+
+## 4.1 Зберігання паролів (SQLite, таблиця users) — лише bcrypt-хеші, cost=12
+  admin  admin  $2b$12$oym4EqV9YTdkuovkrr6po....  (len=60)
+  alice  user   $2b$12$wx2feW5SRiA.qfODTGU6c....  (len=60)
+  bob    user   $2b$12$yihtOSNAQXY1/C378i/x6O...  (len=60)
+Час перевірки одного пароля (bcrypt cost=12):
+  231 мс на спробу -> ~4.3 перевірок/с на ядро
+
+## 4.2 Реєстрація з перевіркою політики паролів
+$ register --user carol --password 'qwerty'
+422 {
+  "detail": "Пароль має містити щонайменше 10 символів"
+}
+$ register --user carol --password 'longbutsimplepassword'
+422 {
+  "detail": "Пароль має містити щонайменше 3 з 4 груп: малі, великі літери, цифри, спецсимволи"
+}
+$ register --user carol --password 'Carol#carol2025'
+422 {
+  "detail": "Пароль занадто простий або містить логін"
+}
+$ register --user carol --password 'Blue-Ocean-77'
+201 {
+  "username": "carol",
+  "role": "user"
+}
+$ register --user carol --password 'Blue-Ocean-77'   (повторно)
+409 {
+  "detail": "username_taken"
+}
+$ register --user 'Bad User!' --password 'Blue-Ocean-77'
+422 {
+  "detail": "Логін: 3-32 символи, латиниця в нижньому регістрі, цифри, . _ -; починається з літери"
+}
+
+## 4.3 Вхід: однакова відповідь для невірного пароля і неіснуючого логіна
+$ login --user alice --password wrong-password
+401 {
+  "detail": "invalid_credentials"
+}
+  -> невірний логін або пароль
+$ login --user mallory --password wrong-password
+401 {
+  "detail": "invalid_credentials"
+}
+  -> невірний логін або пароль
+$ login --user alice   (пароль вводиться без відображення)
+OK: вхід виконано (лише пароль), access_token діє 900 с
+$ me
+200 {
+  "username": "alice",
+  "role": "user",
+  "amr": [
+    "pwd"
+  ],
+  "mfa_enabled": false,
+  "exp": 1796998992,
+  "expires_in": 900
+}
+$ echo --msg 'hello over TLS'
+200 {
+  "user": "alice",
+  "role": "user",
+  "echo": "hello over TLS"
+}
+
+## 4.4 Розмежування прав (RBAC): роль user не має доступу до /admin/*
+$ admin-users
+403 {
+  "detail": "forbidden"
+}
+  -> недостатньо прав
+$ admin-logs
+403 {
+  "detail": "forbidden"
+}
+  -> недостатньо прав
+
+## 4.5 Адміністратор без MFA також не отримує доступу (політика REQUIRE_MFA_FOR_ADMIN=true)
+$ login --user admin
+OK: вхід виконано (лише пароль), access_token діє 900 с
+$ admin-users
+403 {
+  "detail": "mfa_required_for_admin"
+}
+  -> для адміністрування потрібен вхід з MFA

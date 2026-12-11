@@ -1,0 +1,34 @@
+# Крок 1. Топологія віртуальної мережі (Linux network namespaces + bridge br-lab)
+$ ip -br addr (у кожному вузлі)
+[srv ] eth0@if10        UP             10.10.0.10/24 
+[cli ] eth0@if11        UP             10.10.0.21/24 
+[att1] eth0@if9         UP             10.10.0.66/24 
+[att2] eth0@if8         UP             10.10.0.67/24 
+
+$ bridge link (порти моста br-lab)
+  v-att2 -> br-lab (forwarding)
+  v-att1 -> br-lab (forwarding)
+  v-srv -> br-lab (forwarding)
+  v-cli -> br-lab (forwarding)
+
+# Перевірка зв'язності (ping з кожного клієнта до сервера)
+cli  -> 10.10.0.10: 3 packets transmitted, 3 received, 0% packet loss, time 2049ms rtt min/avg/max/mdev = 0.033/0.047/0.060/0.011 ms 
+att1 -> 10.10.0.10: 3 packets transmitted, 3 received, 0% packet loss, time 2043ms rtt min/avg/max/mdev = 0.026/0.046/0.058/0.014 ms 
+att2 -> 10.10.0.10: 3 packets transmitted, 3 received, 0% packet loss, time 2043ms rtt min/avg/max/mdev = 0.054/0.078/0.109/0.023 ms 
+
+# Сервіси на вузлі srv (ss -ltn)
+State  Recv-Q Send-Q Local Address:Port Peer Address:PortProcess
+LISTEN 0      2048      10.10.0.10:8443      0.0.0.0:*          
+LISTEN 0      100       10.10.0.10:9000      0.0.0.0:*          
+LISTEN 0      100       10.10.0.10:9443      0.0.0.0:*          
+LISTEN 0      2048      10.10.0.10:8080      0.0.0.0:*          
+
+# Інструменти
+Python 3.13.18
+OpenSSL 3.0.13 30 Jan 2024 (Library: OpenSSL 3.0.13 30 Jan 2024)
+bcrypt                     5.1.0
+fastapi                    0.167.0
+PyJWT                      2.15.0
+PyOTP                      2.12.5
+requests                   2.34.2
+uvicorn                    0.54.0

@@ -1,0 +1,28 @@
+# Крок 2. Нешифрований обмін (вузол cli 10.10.0.21 -> srv 10.10.0.10)
+
+## 2.1 Власний протокол JSON Lines поверх TCP :9000
+$ python -m netproto.tcp_client --host 10.10.0.10 ping
+timing: {'tcp_ms': 1.468}
+{'ok': True, 'op': 'pong', 'ts': 1796997972.7015216}
+$ python -m netproto.tcp_client --host 10.10.0.10 time
+timing: {'tcp_ms': 1.018}
+{'ok': True, 'time': '2026-12-11T14:06:12.736872+00:00'}
+$ python -m netproto.tcp_client --host 10.10.0.10 echo SECRET-card-4111-plaintext
+timing: {'tcp_ms': 0.993}
+{'ok': True, 'echo': 'SECRET-card-4111-plaintext'}
+
+## 2.2 HTTP echo :8080
+$ python client/client.py --plain http://10.10.0.10:8080 echo-plain --msg 'password=Wintergreen'
+200 {
+  "echo": "password=Wintergreen"
+}
+$ curl -s http://10.10.0.10:8080/health
+{"status":"ok","ts":1796997972,"tls":false}
+
+## 2.3 Перехоплення трафіку на вузлі srv (tcpdump -A): дані видно відкритим текстом
+$ grep -a -E 'SECRET|password' (рядки з дампа):
+{"echo":"password=Wintergreen"}
+{"msg": "password=Wintergreen"}
+{"ok": true, "echo": "SECRET-card-4111-plaintext"}
+{"op": "echo", "msg": "SECRET-card-4111-plaintext"}
+Захоплено пакетів: 24

@@ -1,0 +1,143 @@
+# Крок 6. Журнали подій: структура, фільтрація за типом, часом, користувачем
+
+## 6.1 Формат запису (JSON Lines, UTC, кореляція за request_id)
+{"ts": "2026-12-11T14:08:12.181Z", "level": "INFO", "event": "auth.login.ok", "request_id": "ad09fe55f08f4d07", "ip": "10.10.0.21", "user": "alice", "amr": ["pwd"], "role": "user"}
+{"ts": "2026-12-11T14:08:11.435Z", "level": "WARNING", "event": "auth.login.fail", "request_id": "bbaa8a7cd0594dd5", "ip": "10.10.0.21", "user": "alice", "reason": "bad_password", "failed_count": 1}
+{"ts": "2026-12-11T14:08:11.436Z", "level": "WARNING", "event": "http.request", "request_id": "bbaa8a7cd0594dd5", "ip": "10.10.0.21", "method": "POST", "path": "/auth/login", "status": 401, "scheme": "https", "duration_ms": 234.38}
+
+Файли журналів: app.jsonl plain.jsonl   (ротація: 5 МБ × 5 файлів)
+
+## 6.2 Зведення по всьому журналу: python tools/analyze_logs.py
+{
+  "total": 20119,
+  "period": [
+    "2026-12-11T14:06:39.363Z",
+    "2026-12-11T14:12:15.671Z"
+  ],
+  "by_event": {
+    "http.request": 19992,
+    "auth.login.fail": 61,
+    "auth.login.ok": 15,
+    "ratelimit.login": 6,
+    "ratelimit.ip": 6,
+    "access.denied": 5,
+    "auth.token.invalid": 5,
+    "auth.register.reject": 4,
+    "auth.mfa.required": 3,
+    "auth.mfa.fail": 3,
+    "security.refresh.reuse": 2,
+    "auth.mfa.setup": 2,
+    "auth.mfa.enabled": 2,
+    "auth.register": 1,
+    "api.echo": 1,
+    "auth.token.missing": 1,
+    "auth.token.expired": 1,
+    "auth.refresh.ok": 1,
+    "auth.logout": 1,
+    "auth.token.revoked": 1,
+    "auth.mfa.confirm.fail": 1,
+    "auth.mfa.replay": 1,
+    "auth.mfa.recovery_used": 1,
+    "security.account.locked": 1,
+    "auth.login.locked": 1,
+    "admin.user.unlock": 1
+  },
+  "by_level": {
+    "INFO": 19928,
+    "WARNING": 189,
+    "ERROR": 2
+  },
+  "http_status": {
+    "200": 19896,
+    "201": 1,
+    "400": 1,
+    "401": 77,
+    "403": 5,
+    "409": 1,
+    "422": 4,
+    "423": 1,
+    "429": 6
+  },
+  "suspicious_total": 30,
+  "suspicious_by_ip": {
+    "10.10.0.21": 17,
+    "10.10.0.67": 7,
+    "10.10.0.66": 6
+  },
+  "suspicious_by_user": {
+    "bob": 13,
+    "alice": 6
+  },
+  "failed_logins_by_user": {
+    "bob": 59,
+    "alice": 1,
+    "mallory": 1
+  }
+}
+
+## 6.3 Фільтр за типом події і користувачем: --event auth.login --user bob --show 8
+2026-12-11T14:10:35.269Z  WARNING auth.login.fail          ip=10.10.0.66   user=bob      {"reason": "bad_password", "failed_count": 5}
+2026-12-11T14:10:35.651Z  WARNING auth.login.fail          ip=10.10.0.67   user=bob      {"reason": "bad_password", "failed_count": 6}
+2026-12-11T14:10:35.893Z  WARNING auth.login.fail          ip=10.10.0.67   user=bob      {"reason": "bad_password", "failed_count": 7}
+2026-12-11T14:10:36.131Z  WARNING auth.login.fail          ip=10.10.0.67   user=bob      {"reason": "bad_password", "failed_count": 8}
+2026-12-11T14:10:36.371Z  WARNING auth.login.fail          ip=10.10.0.67   user=bob      {"reason": "bad_password", "failed_count": 9}
+2026-12-11T14:10:36.612Z  WARNING auth.login.fail          ip=10.10.0.67   user=bob      {"reason": "bad_password", "failed_count": 10}
+2026-12-11T14:10:36.766Z  WARNING auth.login.locked        ip=10.10.0.21   user=bob      {"suspicious": true}
+2026-12-11T14:10:37.701Z  INFO    auth.login.ok            ip=10.10.0.21   user=bob      {"amr": ["pwd"], "role": "user"}
+
+## 6.4 Фільтр за IP атакуючого і підозрілістю: --ip 10.10.0.67 --suspicious --format table | head -6
+2026-12-11T14:10:36.612Z  WARNING security.account.locked  ip=10.10.0.67   user=bob      {"lock_seconds": 300, "suspicious": true}
+2026-12-11T14:10:36.616Z  WARNING ratelimit.login          ip=10.10.0.67   user=bob      {"scope": "ip+user", "suspicious": true}
+2026-12-11T14:10:36.618Z  WARNING ratelimit.login          ip=10.10.0.67   user=bob      {"scope": "ip+user", "suspicious": true}
+2026-12-11T14:10:36.621Z  WARNING ratelimit.login          ip=10.10.0.67   user=bob      {"scope": "ip+user", "suspicious": true}
+2026-12-11T14:11:16.020Z  WARNING ratelimit.ip             ip=10.10.0.67   user=-        {"dropped": 1, "path": "/health", "suspicious": true}
+2026-12-11T14:11:21.020Z  WARNING ratelimit.ip             ip=10.10.0.67   user=-        {"dropped": 5035, "path": "/health", "suspicious": true}
+
+## 6.5 Фільтр за часом і рівнем: --level ERROR --since 2h
+2026-12-11T14:08:20.625Z  ERROR   security.refresh.reuse   ip=10.10.0.21   user=bob      {"family": "79df0244c7d84e57890c1ef4c0bf46eb", "suspicious": true}
+2026-12-11T14:08:20.628Z  ERROR   security.refresh.reuse   ip=10.10.0.21   user=bob      {"family": "79df0244c7d84e57890c1ef4c0bf46eb", "suspicious": true}
+
+## 6.6 Фільтр за HTTP-статусом: --event http.request --status 403 --format table
+2026-12-11T14:08:12.627Z  WARNING http.request             ip=10.10.0.21   user=alice    {"method": "GET", "path": "/admin/users", "status": 403, "scheme": "https", "duration_ms": 1.57}
+2026-12-11T14:08:12.812Z  WARNING http.request             ip=10.10.0.21   user=alice    {"method": "GET", "path": "/admin/logs", "status": 403, "scheme": "https", "duration_ms": 1.78}
+2026-12-11T14:08:13.351Z  WARNING http.request             ip=10.10.0.21   user=admin    {"method": "GET", "path": "/admin/users", "status": 403, "scheme": "https", "duration_ms": 1.73}
+2026-12-11T14:08:20.617Z  WARNING http.request             ip=10.10.0.21   user=bob      {"method": "GET", "path": "/admin/users", "status": 403, "scheme": "https", "duration_ms": 1.12}
+2026-12-11T14:08:20.619Z  WARNING http.request             ip=10.10.0.21   user=bob      {"method": "GET", "path": "/admin/logs", "status": 403, "scheme": "https", "duration_ms": 1.11}
+
+## 6.7 Доступ до журналу через API (лише admin з MFA): GET /admin/logs?event=security&limit=3
+OK: вхід виконано (пароль + OTP), access_token діє 900 с
+200 {
+  "count": 3,
+  "items": [
+    {
+      "ts": "2026-12-11T14:08:20.625Z",
+      "level": "ERROR",
+      "event": "security.refresh.reuse",
+      "request_id": "585910a11f414e49",
+      "ip": "10.10.0.21",
+      "user": "bob",
+      "family": "79df0244c7d84e57890c1ef4c0bf46eb",
+      "suspicious": true
+    },
+    {
+      "ts": "2026-12-11T14:08:20.628Z",
+      "level": "ERROR",
+      "event": "security.refresh.reuse",
+      "request_id": "7b81e0cdb8bf46b8",
+      "ip": "10.10.0.21",
+      "user": "bob",
+      "family": "79df0244c7d84e57890c1ef4c0bf46eb",
+      "suspicious": true
+    },
+    {
+      "ts": "2026-12-11T14:10:36.612Z",
+      "level": "WARNING",
+      "event": "security.account.locked",
+      "request_id": "7969f7a2b0c045fa",
+      "ip": "10.10.0.67",
+      "user": "bob",
+      "lock_seconds": 300,
+      "suspicious": true
+    }
+  ]
+}

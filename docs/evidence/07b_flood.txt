@@ -1,0 +1,39 @@
+## 7.3 HTTP-флуд (L7): 2 атакуючі вузли × 24 потоки × 14 с на /health; легітимний клієнт cli — 10 запитів/с
+Базова затримка без атаки: {"requests": 50, "ok": 50, "success_rate": 100.0, "status": {"200": 50}, "p50_ms": 2.78, "p95_ms": 4.13}
+
+Сценарій A — rate-limit вимкнено (RATE_LIMIT_ENABLED=0):
+  att1: {"threads": 24, "duration_s": 14.03, "requests": 9275, "rps": 661.3, "status": {"200": 9275}}
+  att2: {"threads": 24, "duration_s": 14.01, "requests": 9313, "rps": 664.5, "status": {"200": 9313}}
+  cli : {"requests": 159, "ok": 159, "success_rate": 100.0, "status": {"200": 159}, "p50_ms": 32.12, "p95_ms": 54.44}
+
+Сценарій B — rate-limit увімкнено (token bucket 20 запитів/с, сплеск 40 на IP):
+  att1: {"threads": 24, "duration_s": 14.01, "requests": 13941, "rps": 994.9, "status": {"429": 13622, "200": 319}}
+  att2: {"threads": 24, "duration_s": 14.02, "requests": 14211, "rps": 1013.7, "status": {"200": 319, "429": 13892}}
+  cli : {"requests": 159, "ok": 159, "success_rate": 100.0, "status": {"200": 159}, "p50_ms": 5.96, "p95_ms": 32.17}
+
+Журнал під час флуду (захист від переповнення логів: 1 запис на IP за 5 с з лічильником відкинутих запитів):
+2026-12-11T14:11:20.985Z  WARNING ratelimit.ip             ip=10.10.0.66   user=-        {"dropped": 5020, "path": "/health", "suspicious": true}
+2026-12-11T14:11:21.020Z  WARNING ratelimit.ip             ip=10.10.0.67   user=-        {"dropped": 5035, "path": "/health", "suspicious": true}
+2026-12-11T14:11:25.985Z  WARNING ratelimit.ip             ip=10.10.0.66   user=-        {"dropped": 4756, "path": "/health", "suspicious": true}
+2026-12-11T14:11:26.022Z  WARNING ratelimit.ip             ip=10.10.0.67   user=-        {"dropped": 4799, "path": "/health", "suspicious": true}
+Усього записів ratelimit.ip за флуд: 6; сумарно відкинуто запитів: 19612
+
+## 7.4 Флуд нових TCP-з'єднань (L4): att1, 16 потоків × 10 с; фільтрація iptables на вузлі srv
+
+Сценарій A — без правил iptables:
+[fw_off] att1 connflood: {"threads": 16, "duration_s": 10.0, "result": {"connected": 21298, "timeout(dropped)": 49}}
+[fw_off] cli (легітимний): {"requests": 95, "ok": 95, "success_rate": 100.0, "status": {"200": 95}, "p50_ms": 4.04, "p95_ms": 28.55}
+
+Сценарій B — правила infra/firewall.sh (hashlimit 10 нових з'єднань/с на IP, сплеск 20; connlimit 30):
+Правила ввімкнено
+[fw_on] att1 connflood: {"threads": 16, "duration_s": 10.0, "result": {"timeout(dropped)": 149, "connected": 111}}
+[fw_on] cli (легітимний): {"requests": 120, "ok": 120, "success_rate": 100.0, "status": {"200": 120}, "p50_ms": 2.99, "p95_ms": 4.03}
+
+Лічильники правил iptables після тесту:
+  Chain SNA_PROTECT (1 references)
+   pkts bytes target     prot opt in     out     source               destination         
+    695 58625 RETURN     0    --  *      *       0.0.0.0/0            0.0.0.0/0            ctstate RELATED,ESTABLISHED
+      0     0 REJECT     6    --  *      *       0.0.0.0/0            0.0.0.0/0            tcp flags:0x17/0x02 #conn src/32 > 30 reject-with tcp-reset
+    112  6720 RETURN     6    --  *      *       0.0.0.0/0            0.0.0.0/0            tcp flags:0x17/0x02 limit: up to 10/sec burst 20 mode srcip
+    164  9840 DROP       6    --  *      *       0.0.0.0/0            0.0.0.0/0            tcp flags:0x17/0x02
+Правила вимкнено

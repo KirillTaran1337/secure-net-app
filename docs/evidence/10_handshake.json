@@ -1,0 +1,1 @@
+{"n": 300, "tcp_connect_p50_ms": 0.055, "tls_handshake_p50_ms": 1.196, "tls_handshake_p95_ms": 1.477, "version": "TLSv1.3", "cipher": "TLS_AES_256_GCM_SHA384"}

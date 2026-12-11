@@ -1,0 +1,6 @@
+plain throughput=1985.1
+tls throughput=726.6
+plain throughput=1888.9
+tls throughput=524.2
+plain throughput=1736.0
+tls throughput=564.2

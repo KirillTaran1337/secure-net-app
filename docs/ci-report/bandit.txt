@@ -1,0 +1,40 @@
+
+--------------------------------------------------
+>> Issue: [B105:hardcoded_password_string] Possible hardcoded password: 'токен відкликано (вихід із системи)'
+   Severity: Low   Confidence: Medium
+   CWE: CWE-259 (https://cwe.mitre.org/data/definitions/259.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b105_hardcoded_password_string.html
+   Location: client/client.py:33:4
+32	    "token_expired": "строк дії токена минув",
+33	    "token_revoked": "токен відкликано (вихід із системи)",
+34	    "forbidden": "недостатньо прав",
+35	    "mfa_required_for_admin": "для адміністрування потрібен вхід з MFA",
+36	}
+37	
+38	
+39	class Api:
+40	    def __init__(self, base: str, ca: str | None, insecure: bool = False):
+41	        self.base = base.rstrip("/")
+42	        self.s = requests.Session()
+43	        # перевірка сертифіката сервера власним CA; insecure лише для демонстрації ризику.
+44	        # verify передається в кожен запит явно: інакше змінна REQUESTS_CA_BUNDLE перекриває session.verify
+
+--------------------------------------------------
+
+Code scanned:
+	Total lines of code: 1674
+	Total lines skipped (#nosec): 0
+	Total potential issues skipped due to specifically being disabled (e.g., #nosec BXXX): 0
+
+Run metrics:
+	Total issues (by severity):
+		Undefined: 0
+		Low: 2
+		Medium: 0
+		High: 0
+	Total issues (by confidence):
+		Undefined: 0
+		Low: 0
+		Medium: 2
+		High: 0
+Files skipped (0):
