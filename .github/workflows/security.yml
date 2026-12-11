@@ -1,0 +1,92 @@
+name: CI/CD security pipeline
+
+on:
+  push:
+    branches: [main]
+    paths: ["server/**", "client/**", "netproto/**", "tools/**", "tests/**", "requirements*.txt", "Dockerfile",
+            ".github/workflows/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Unit & security tests (pytest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - name: pytest
+        run: python -m pytest -v --junitxml=junit.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: junit, path: junit.xml }
+
+  sast:
+    name: Static analysis & dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - name: Bandit (SAST) — звіт
+        run: bandit -r server client netproto tools -f json -o bandit-report.json || true
+      - name: Bandit — блокує збірку при знахідках середнього і вищого рівня
+        run: bandit -r server client netproto tools --severity-level medium --confidence-level medium
+      - name: pip-audit (відомі CVE у залежностях)
+        run: |
+          pip-audit -r requirements.txt -f json -o pip-audit-report.json || true
+          pip-audit -r requirements.txt --strict
+      - name: Власні перевірки конфігурації (tools/security_checks.py)
+        run: python tools/security_checks.py
+      - name: Звіт у підсумок запуску
+        if: always()
+        run: |
+          python - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import json, os
+          print("## Результати перевірок безпеки\n")
+          if os.path.exists("bandit-report.json"):
+              b = json.load(open("bandit-report.json"))
+              t = b["metrics"]["_totals"]
+              print(f"**Bandit:** {len(b['results'])} знахідок (HIGH: {t['SEVERITY.HIGH']}, MEDIUM: {t['SEVERITY.MEDIUM']}, LOW: {t['SEVERITY.LOW']}), рядків коду: {t['loc']}\n")
+              for r in b["results"]:
+                  print(f"- `{r['test_id']}` {r['issue_severity']} {r['filename']}:{r['line_number']} — {r['issue_text']}")
+          if os.path.exists("pip-audit-report.json"):
+              a = json.load(open("pip-audit-report.json"))
+              vulns = [(d["name"], v["id"]) for d in a["dependencies"] for v in d.get("vulns", [])]
+              print(f"\n**pip-audit:** перевірено {len(a['dependencies'])} пакетів, вразливостей: {len(vulns)}")
+          if os.path.exists("security-checks.json"):
+              s = json.load(open("security-checks.json"))
+              print(f"\n**security_checks.py:** {len(s['checks'])} перевірок, знахідок: {len(s['findings'])}")
+          EOF
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: security-reports
+          path: |
+            bandit-report.json
+            pip-audit-report.json
+            security-checks.json
+
+  build:
+    name: Build & smoke-test Docker image (CD)
+    needs: [tests, sast]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t secure-net-app:${{ github.sha }} .
+      - name: Smoke test over TLS
+        run: |
+          docker run -d --name sna -p 8443:8443 secure-net-app:${{ github.sha }}
+          for i in $(seq 1 20); do docker cp sna:/app/server/certs/ca.crt ca.crt 2>/dev/null && break; sleep 1; done
+          sleep 3
+          curl --fail --silent --cacert ca.crt https://localhost:8443/health
+          # HTTP без TLS на цьому порту не працює
+          if curl --silent --max-time 3 http://localhost:8443/health; then echo "plain HTTP accepted"; exit 1; fi
+          docker logs sna
